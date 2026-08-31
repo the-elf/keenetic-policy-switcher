@@ -1,7 +1,17 @@
-.env
-docs/api-notes-raw/
+# Common
 .idea/
 *.iml
-/keenetic-policy-switcher
-/favorites.json
-/data/
+.env
+docs/api-notes-raw/
+
+# Go / web
+/web/keenetic-policy-switcher
+/web/data/
+/web/favorites.json
+
+# Xcode / iOS
+ios/DerivedData/
+ios/**/xcuserdata/
+ios/*.xcuserstate
+ios/.build/
+ios/build/

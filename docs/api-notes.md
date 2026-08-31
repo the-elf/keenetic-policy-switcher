@@ -3,8 +3,13 @@
 The RCI API is not officially documented, and response shapes vary between
 KeeneticOS versions. Everything below was captured from a live router during
 initial API exploration, using the same login flow the app itself implements.
-Sanitized copies of the responses, used by the tests, live in
-`internal/keenetic/testdata/`.
+
+This document is the shared source of truth for **every** platform client (the
+Go web app and the iOS app), so they don't drift apart. Sanitized copies of the
+responses, used by the tests of both clients, live in the shared `fixtures/`
+directory at the repository root; each platform wires them into its own test
+setup (the Go module reads them from `fixtures/`, the iOS target bundles them as
+test resources).
 
 ## Router
 
@@ -148,7 +153,95 @@ is common to RCI write responses. The client must inspect the `status` of every
 entry rather than trusting the HTTP code: the router can answer `200` while the
 body carries `status: "error"`.
 
+## 5a. Renaming a device — `known.host`, not `ip.hotspot.host`
+
+The `name` field returned by `/rci/show/ip/hotspot/host` (§2) is **not**
+writable on that same node: a batch like
+
+```json
+[
+  { "ip": { "hotspot": { "host": { "mac": "<MAC>", "name": "<new name>" } } } },
+  { "system": { "configuration": { "save": {} } } }
+]
+```
+
+is confirmed live to be a silent no-op — the router answers `200` with an
+**empty** `{"ip":{"hotspot":{"host":{}}}}` (no `status` entries at all, unlike
+a real `permit`/`policy` write, which always echoes a `status` block even on
+failure), and the name is unchanged on the next read. This held both for an
+unregistered host (no entry in `/rci/show/rc/ip/hotspot/host` — writing even
+`permit` alone to such a host fails outright with `Hotspot::Manager: host
+"<MAC>" is unregistered.`) and for a fully registered one.
+
+The actual write path was captured from the router's own admin UI (DevTools →
+Network, while renaming a device through "Мои устройства"): a separate
+top-level RCI object, `known.host`:
+
+```json
+[
+  { "known": { "host": { "mac": "<MAC>", "name": "<new name>" } } },
+  { "system": { "configuration": { "save": {} } } }
+]
+```
+
+Live check: `0a:1b:2c:3d:4e:56` (Demo-Laptop, offline) was renamed to
+`RCI-Explore-KnownHost`, confirmed by re-reading
+`/rci/show/ip/hotspot/host`, then reverted and re-confirmed.
+
+### Successful write response
+
+```json
+[
+  {
+    "known": { "host": {
+      "status": [{ "status": "message", "code": "9175042",
+        "ident": "Core::KnownHosts",
+        "message": "host \"RCI-Explore-KnownHost\" has been updated." }]
+    } }
+  },
+  {
+    "system": { "configuration": { "save": {
+      "status": [{ "status": "message", "code": "8912996",
+        "ident": "Core::System::StartupConfig",
+        "message": "saving (http/rci)." }]
+    } } }
+  }
+]
+```
+
+Same `status.status` convention as §5: `"message"` on success, and
+`checkRCIErrors`/`checkRCIErrors` (shared with every other write) needs no
+change to handle it correctly. `permit`/`policy` are untouched by this write
+— `known.host` is a wholly separate object from `ip.hotspot.host`, so there
+is no risk of resetting a device's access/policy while renaming it.
+
+Confirmed validation rule: **names must be unique across `known.host`
+records.** Writing a name already assigned to a different MAC fails with:
+
+```json
+{ "known": { "host": { "status": [{ "status": "error", "code": "...",
+  "ident": "Core::KnownHosts",
+  "message": "the name \"demo_watch\" is already assigned to the host 2e:1b:2c:3d:4e:55." }] } } }
+```
+
+— caught by the same `status.status != "message"` check as every other
+write, surfaced as a 502 by the Go handler (`handleSetDeviceName`) with the
+router's specific message logged server-side. Live-checked end-to-end
+through the actual HTTP API (not just the Go client in isolation): renaming
+a previously-unregistered host (`b6:1b:2c:3d:4e:57`, no prior
+`ip.hotspot.host` entry — the case that fails outright for `permit`/`policy`
+writes, see above) to a name already held by another MAC failed with this
+exact error; freeing the name up (renaming the other host first) and
+retrying succeeded and persisted.
+
+Still not characterized: an empty name (rejected client-side before it ever
+reaches the router, on both platforms — see `SetDeviceName`/`setName`), and
+truncation/character limits.
+
 ## Implementation summary
+
+The logic below is language-neutral and applies to every platform client (Go and
+iOS alike); the function names happen to match the Go implementation.
 
 - `ListDevices` merges `/rci/show/ip/hotspot/host` (name, IP, online) with
   `/rci/show/rc/ip/hotspot/host` (policy and permit, keyed by MAC); a missing
@@ -159,5 +252,8 @@ body carries `status: "error"`.
   to the default is `"policy": {"no": true}` — this follows the RCI convention of
   `{"no": true}` for clearing a configuration node, and was not verified live on
   its own.
+- `SetDeviceName` issues a single `POST /rci/` batch against `known.host`
+  (name write + save) — a separate RCI object from `SetPolicy`'s
+  `ip.hotspot.host`; see §5a.
 - Response checking walks the whole body; any nested `status[].status` other than
   `"message"` is treated as a failure.

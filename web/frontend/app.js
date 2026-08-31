@@ -117,6 +117,8 @@ function renderDeviceCard(device) {
   const favoriteBtn = node.querySelector(".device-card__favorite");
   const status = node.querySelector(".device-card__status");
   const name = node.querySelector(".device-card__name");
+  const editNameBtn = node.querySelector(".device-card__edit-name");
+  const nameInput = node.querySelector(".device-card__name-input");
   const meta = node.querySelector(".device-card__meta");
   const select = node.querySelector(".device-card__policy");
   const icon = node.querySelector(".device-card__icon use");
@@ -131,6 +133,8 @@ function renderDeviceCard(device) {
   favoriteBtn.classList.toggle("device-card__favorite--active", device.favorite);
   favoriteBtn.setAttribute("aria-pressed", device.favorite ? "true" : "false");
   favoriteBtn.addEventListener("click", () => onFavoriteToggle(device, favoriteBtn));
+
+  editNameBtn.addEventListener("click", () => beginRenameDevice(device, name, editNameBtn, nameInput));
 
   for (const policy of state.policies) {
     const option = document.createElement("option");
@@ -160,6 +164,62 @@ async function onFavoriteToggle(device, button) {
   } catch (err) {
     showToast(`Failed to update favorite: ${err.message}`, "error");
     button.disabled = false;
+  }
+}
+
+function beginRenameDevice(device, nameEl, editBtn, input) {
+  input.value = device.name || device.mac;
+  nameEl.hidden = true;
+  editBtn.hidden = true;
+  input.hidden = false;
+  input.focus();
+  input.select();
+
+  const finish = (commit) => {
+    input.removeEventListener("keydown", onKeydown);
+    input.removeEventListener("blur", onBlur);
+    if (commit) {
+      onRenameDevice(device, input.value, nameEl, editBtn, input);
+    } else {
+      nameEl.hidden = false;
+      editBtn.hidden = false;
+      input.hidden = true;
+    }
+  };
+  const onKeydown = (e) => {
+    if (e.key === "Enter") finish(true);
+    if (e.key === "Escape") finish(false);
+  };
+  const onBlur = () => finish(true);
+  input.addEventListener("keydown", onKeydown);
+  input.addEventListener("blur", onBlur);
+}
+
+async function onRenameDevice(device, rawValue, nameEl, editBtn, input) {
+  const newName = rawValue.trim();
+  if (newName === "" || newName === device.name) {
+    nameEl.hidden = false;
+    editBtn.hidden = false;
+    input.hidden = true;
+    return;
+  }
+
+  input.disabled = true;
+  try {
+    const result = await fetchJSON(`/api/devices/${encodeURIComponent(device.mac)}/name`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: newName }),
+    });
+    device.name = result.name;
+    showToast("Device renamed", "success");
+    renderDevices();
+  } catch (err) {
+    showToast(`Failed to rename device: ${err.message}`, "error");
+    nameEl.hidden = false;
+    editBtn.hidden = false;
+    input.hidden = true;
+    input.disabled = false;
   }
 }
 

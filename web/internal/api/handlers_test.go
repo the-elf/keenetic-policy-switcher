@@ -23,6 +23,10 @@ type mockClient struct {
 	setPolicyErr error
 	lastSetMAC   string
 	lastSetID    string
+
+	setNameErr     error
+	lastSetNameMAC string
+	lastSetName    string
 }
 
 func (m *mockClient) ListDevices(ctx context.Context) ([]Device, error) {
@@ -37,6 +41,12 @@ func (m *mockClient) SetPolicy(ctx context.Context, mac, policyID string) error 
 	m.lastSetMAC = mac
 	m.lastSetID = policyID
 	return m.setPolicyErr
+}
+
+func (m *mockClient) SetDeviceName(ctx context.Context, mac, name string) error {
+	m.lastSetNameMAC = mac
+	m.lastSetName = name
+	return m.setNameErr
 }
 
 // mockFavorites is a hand-rolled FavoritesStore double, mirroring mockClient
@@ -273,6 +283,138 @@ func TestHandleSetPolicy_MalformedBody(t *testing.T) {
 		t.Fatalf("code = %d, expected 400", rec.Code)
 	}
 	assertErrorBody(t, rec.Body.Bytes())
+}
+
+func TestHandleSetDeviceName_Success(t *testing.T) {
+	client := &mockClient{}
+	srv := newTestServer(client, newMockFavorites())
+
+	body := bytes.NewBufferString(`{"name":"Ilya's Phone"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/devices/a4:c3:65:12:34:8f/name", body)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d, expected 200, body: %s", rec.Code, rec.Body.String())
+	}
+	var got setDeviceNameResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("parsing the response: %v", err)
+	}
+	if !got.OK || got.MAC != "a4:c3:65:12:34:8f" || got.Name != "Ilya's Phone" {
+		t.Errorf("unexpected response: %+v", got)
+	}
+	if client.lastSetNameMAC != "a4:c3:65:12:34:8f" || client.lastSetName != "Ilya's Phone" {
+		t.Errorf("client called with mac=%q name=%q", client.lastSetNameMAC, client.lastSetName)
+	}
+}
+
+func TestHandleSetDeviceName_TrimsWhitespace(t *testing.T) {
+	client := &mockClient{}
+	srv := newTestServer(client, newMockFavorites())
+
+	body := bytes.NewBufferString(`{"name":"  Ilya's Phone  "}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/devices/a4:c3:65:12:34:8f/name", body)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d, expected 200, body: %s", rec.Code, rec.Body.String())
+	}
+	var got setDeviceNameResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("parsing the response: %v", err)
+	}
+	if got.Name != "Ilya's Phone" {
+		t.Errorf("name = %q, expected trimmed", got.Name)
+	}
+	if client.lastSetName != "Ilya's Phone" {
+		t.Errorf("client called with untrimmed name=%q", client.lastSetName)
+	}
+}
+
+func TestHandleSetDeviceName_RouterWriteError(t *testing.T) {
+	client := &mockClient{setNameErr: errors.New("router rejected the write")}
+	srv := newTestServer(client, newMockFavorites())
+
+	body := bytes.NewBufferString(`{"name":"New Name"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/devices/a4:c3:65:12:34:8f/name", body)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("code = %d, expected 502", rec.Code)
+	}
+	assertErrorBody(t, rec.Body.Bytes())
+}
+
+func TestHandleSetDeviceName_EmptyName(t *testing.T) {
+	client := &mockClient{}
+	srv := newTestServer(client, newMockFavorites())
+
+	body := bytes.NewBufferString(`{"name":""}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/devices/a4:c3:65:12:34:8f/name", body)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("code = %d, expected 400", rec.Code)
+	}
+	assertErrorBody(t, rec.Body.Bytes())
+	if client.lastSetNameMAC != "" {
+		t.Errorf("an empty name should not have reached the client, got mac=%q", client.lastSetNameMAC)
+	}
+}
+
+func TestHandleSetDeviceName_WhitespaceOnlyName(t *testing.T) {
+	client := &mockClient{}
+	srv := newTestServer(client, newMockFavorites())
+
+	body := bytes.NewBufferString(`{"name":"   "}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/devices/a4:c3:65:12:34:8f/name", body)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("code = %d, expected 400", rec.Code)
+	}
+	assertErrorBody(t, rec.Body.Bytes())
+	if client.lastSetNameMAC != "" {
+		t.Errorf("a whitespace-only name should not have reached the client, got mac=%q", client.lastSetNameMAC)
+	}
+}
+
+func TestHandleSetDeviceName_MalformedBody(t *testing.T) {
+	client := &mockClient{}
+	srv := newTestServer(client, newMockFavorites())
+
+	body := bytes.NewBufferString(`not json`)
+	req := httptest.NewRequest(http.MethodPost, "/api/devices/a4:c3:65:12:34:8f/name", body)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("code = %d, expected 400", rec.Code)
+	}
+	assertErrorBody(t, rec.Body.Bytes())
+}
+
+func TestHandleSetDeviceName_InvalidMAC(t *testing.T) {
+	client := &mockClient{}
+	srv := newTestServer(client, newMockFavorites())
+
+	body := bytes.NewBufferString(`{"name":"New Name"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/devices/not-a-mac/name", body)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("code = %d, expected 400", rec.Code)
+	}
+	assertErrorBody(t, rec.Body.Bytes())
+	if client.lastSetNameMAC != "" {
+		t.Errorf("an invalid MAC was sent to the router: %q", client.lastSetNameMAC)
+	}
 }
 
 func TestHandleSetFavorite_Add(t *testing.T) {

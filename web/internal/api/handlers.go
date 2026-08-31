@@ -35,6 +35,7 @@ type KeeneticClient interface {
 	ListDevices(ctx context.Context) ([]Device, error)
 	ListPolicies(ctx context.Context) ([]Policy, error)
 	SetPolicy(ctx context.Context, mac, policyID string) error
+	SetDeviceName(ctx context.Context, mac, name string) error
 }
 
 // FavoritesStore is the subset of *favorites.Store the HTTP handlers need.
@@ -68,6 +69,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/policies", h.handleListPolicies)
 	mux.HandleFunc("POST /api/devices/{mac}/policy", h.handleSetPolicy)
 	mux.HandleFunc("POST /api/devices/{mac}/favorite", h.handleSetFavorite)
+	mux.HandleFunc("POST /api/devices/{mac}/name", h.handleSetDeviceName)
 }
 
 type devicesResponse struct {
@@ -168,6 +170,47 @@ func (h *Handler) handleSetPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, setPolicyResponse{OK: true, MAC: mac, PolicyID: req.PolicyID})
+}
+
+type setDeviceNameRequest struct {
+	Name string `json:"name"`
+}
+
+type setDeviceNameResponse struct {
+	OK   bool   `json:"ok"`
+	MAC  string `json:"mac"`
+	Name string `json:"name"`
+}
+
+// handleSetDeviceName serves POST /api/devices/{mac}/name. Like
+// handleSetPolicy, this is a real router write (the name is stored on the
+// router itself, not just locally), so a router failure is a 502, not a
+// 500.
+func (h *Handler) handleSetDeviceName(w http.ResponseWriter, r *http.Request) {
+	mac, ok := normalizeMAC(r.PathValue("mac"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid device mac")
+		return
+	}
+
+	var req setDeviceNameRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		writeError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+
+	if err := h.client.SetDeviceName(r.Context(), mac, name); err != nil {
+		h.logger.Printf("SetDeviceName(%s, %q): %v", mac, name, err)
+		writeError(w, http.StatusBadGateway, "failed to rename the device on the router")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, setDeviceNameResponse{OK: true, MAC: mac, Name: name})
 }
 
 type setFavoriteRequest struct {

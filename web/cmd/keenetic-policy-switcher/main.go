@@ -12,12 +12,12 @@ import (
 	"os"
 	"time"
 
-	"github.com/joho/godotenv"
-
+	web "keenetic-policy-switcher"
 	"keenetic-policy-switcher/internal/api"
 	"keenetic-policy-switcher/internal/favorites"
 	"keenetic-policy-switcher/internal/keenetic"
-	"keenetic-policy-switcher/web"
+
+	"github.com/joho/godotenv"
 )
 
 func main() {
@@ -93,6 +93,10 @@ func (a routerClientAdapter) ListPolicies(ctx context.Context) ([]api.Policy, er
 
 func (a routerClientAdapter) SetPolicy(ctx context.Context, mac, policyID string) error {
 	return a.client.SetPolicy(ctx, mac, policyID)
+}
+
+func (a routerClientAdapter) SetDeviceName(ctx context.Context, mac, name string) error {
+	return a.client.SetDeviceName(ctx, mac, name)
 }
 
 type config struct {

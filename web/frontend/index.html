@@ -25,6 +25,10 @@
       <rect x="2" y="6" width="20" height="12" rx="2"/>
       <path d="M8 3l4 3 4-3"/>
     </symbol>
+    <symbol id="icon-edit" viewBox="0 0 24 24">
+      <path d="M12 20h9"/>
+      <path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/>
+    </symbol>
   </svg>
 
   <header class="topbar">
@@ -48,7 +52,13 @@
       <div class="device-card__status" aria-hidden="true"></div>
       <svg class="device-card__icon" aria-hidden="true" focusable="false"><use href="#icon-device"></use></svg>
       <div class="device-card__info">
-        <div class="device-card__name"></div>
+        <div class="device-card__name-row">
+          <div class="device-card__name"></div>
+          <button type="button" class="device-card__edit-name" aria-label="Rename device">
+            <svg aria-hidden="true"><use href="#icon-edit"></use></svg>
+          </button>
+          <input type="text" class="device-card__name-input" hidden>
+        </div>
         <div class="device-card__meta"></div>
       </div>
       <select class="device-card__policy"></select>
