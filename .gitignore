@@ -15,3 +15,15 @@ ios/**/xcuserdata/
 ios/*.xcuserstate
 ios/.build/
 ios/build/
+
+# SwiftPM (shared/KeeneticKit)
+.build/
+.swiftpm/
+
+# Xcode / macOS
+macos/build/
+macos/**/xcuserdata/
+*.xcuserstate
+
+# macOS Finder
+.DS_Store

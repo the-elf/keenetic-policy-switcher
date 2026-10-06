@@ -1,3 +1,4 @@
+import KeeneticKit
 import SwiftUI
 
 struct DeviceListView: View {
@@ -59,12 +60,18 @@ struct DeviceListView: View {
             } else {
                 deviceList
             }
+        case .authenticationFailed(let message):
+            if viewModel.devices.isEmpty {
+                unreachableView(message: message, title: "Authentication failed")
+            } else {
+                deviceList
+            }
         }
     }
 
     private var deviceList: some View {
         List {
-            if case .routerUnreachable(let message) = viewModel.loadState {
+            if let message = failureMessage {
                 Section {
                     Label(message, systemImage: "wifi.exclamationmark")
                         .foregroundStyle(.orange)
@@ -104,9 +111,17 @@ struct DeviceListView: View {
         )
     }
 
-    private func unreachableView(message: String) -> some View {
+    /// The banner text for either failure state; nil while loading/loaded.
+    private var failureMessage: String? {
+        switch viewModel.loadState {
+        case .routerUnreachable(let message), .authenticationFailed(let message): message
+        case .idle, .loading, .loaded: nil
+        }
+    }
+
+    private func unreachableView(message: String, title: LocalizedStringKey = "Router unreachable") -> some View {
         ContentUnavailableView {
-            Label("Router unreachable", systemImage: "wifi.exclamationmark")
+            Label(title, systemImage: "wifi.exclamationmark")
         } description: {
             Text(message)
         } actions: {

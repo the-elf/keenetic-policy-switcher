@@ -1,3 +1,4 @@
+import KeeneticKit
 import SwiftUI
 
 @main

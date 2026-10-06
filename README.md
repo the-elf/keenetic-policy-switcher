@@ -14,16 +14,18 @@ protocol, in its own top-level directory with its own build root.
 |---|---|---|
 | Web (Go, self-contained binary) | [`web/`](web/README.md) | Available |
 | iOS (native SwiftUI) | [`ios/`](ios/README.md) | Available |
+| macOS (menu bar utility) | [`macos/`](macos/README.md) | Available |
+| Shared Swift core (iOS + macOS) | [`shared/KeeneticKit`](shared/KeeneticKit/README.md) | Available |
 | Android | `android/` | Planned |
 
 ## Shared protocol source of truth
 
 - [`docs/api-notes.md`](docs/api-notes.md) — the RCI protocol, as reverse-engineered on a
   real router: authentication, device/policy listing, writing a policy, response formats.
-  Every platform client implements this document independently; none of them wrap another's
-  code.
-- [`fixtures/`](fixtures/) — sanitized real router responses, shared by the Go and iOS test
-  suites so the two implementations can't quietly drift out of sync with each other.
+  The Go client and the Swift clients implement this document independently; iOS and macOS
+  share one Swift implementation, `shared/KeeneticKit`.
+- [`fixtures/`](fixtures/) — sanitized real router responses, shared by the Go and Swift (`shared/KeeneticKit`)
+  test suites so the implementations can't quietly drift out of sync with each other.
 
 ## Security
 

@@ -18,7 +18,7 @@ password) on whichever device it runs on. It only works on the router's local ne
 (no KeenDNS/remote-access support — the router doesn't return the auth challenge headers
 through an external domain). The login and router host are stored in `UserDefaults`; the
 password is stored in the Keychain only, and never touches `UserDefaults`, `Info.plist`,
-or source (see `Storage/KeychainStore.swift`).
+or source (see `KeychainStore` in `shared/KeeneticKit`).
 
 ## Verified on
 
@@ -46,35 +46,41 @@ login, and password. There's no `.env`: everything is entered and stored on-devi
 for the checked-in `.xcodeproj` — if you change targets/schemes there, regenerate with
 `xcodegen generate` before opening Xcode.
 
+### Signing
+
+`project.yml` pins `DEVELOPMENT_TEAM` to the owner's Apple Developer team, so a build to
+a real iPhone doesn't depend on whichever team Xcode picks in the UI. Simulator builds
+ignore the setting entirely. If you're not the owner, replace that value with your own
+team id (Xcode → Settings → Accounts) before building to a device — otherwise automatic
+signing fails on the provisioning profile. The macOS app pins the same team for a further
+reason: see [`macos/README.md`](../macos/README.md).
+
 ## Tests
 
+The core (models, RCI client, auth, storage, view model) lives in
+[`shared/KeeneticKit`](../shared/KeeneticKit/README.md), and so do its tests; this app
+target has no test bundle of its own. Run them with:
+
 ```sh
-xcodebuild test -project KeeneticPolicySwitcher.xcodeproj -scheme KeeneticPolicySwitcher \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+cd ../shared/KeeneticKit && swift test
 ```
 
-Or just `Cmd+U` in Xcode with the `KeeneticPolicySwitcher` scheme selected. All tests are
-deterministic and need neither network access nor a live router: the RCI client is
-tested against a mock router (`MockRouter.swift`/`MockURLProtocol.swift`), and the view
-model against a mock `KeeneticClientProtocol` conformer. Fixtures — sanitized copies of
-real router responses, with no real MACs or device names — live in the repo-root
-[`fixtures/`](../fixtures/), shared with the Go test suite so the two platforms can't
-drift out of sync; `project.yml` wires that folder in as a test resource.
+All tests are deterministic and need neither network access nor a live router: the RCI
+client is tested against a mock router, and the view model against a mock
+`KeeneticClientProtocol` conformer. Fixtures — sanitized copies of real router responses —
+live in the repo-root [`fixtures/`](../fixtures/), shared with the Go test suite.
 
 ## Layout
 
 ```
 KeeneticPolicySwitcher/
   App.swift              # @main entry; picks Settings vs. device list, rebuilds the client on credential changes
-  Models/                # Device, Policy, RCI request/response DTOs and command builders
-  Networking/             # KeeneticClient (RCI over HTTP), auth, KeeneticError
-  Storage/                # Settings (UserDefaults), KeychainStore (password), FavoritesStore (UserDefaults, local-only)
-  ViewModels/             # DeviceListViewModel: load/setPolicy/setName/toggleFavorite, optimistic updates
   Views/                  # DeviceListView, DeviceRowView, SettingsView
-KeeneticPolicySwitcherTests/
-project.yml               # XcodeGen project definition
+  Info.plist, Assets.xcassets
+project.yml               # XcodeGen project definition (depends on ../shared/KeeneticKit)
+../shared/KeeneticKit/    # Models, Networking, Storage, ViewModels and their tests
 ../docs/api-notes.md      # RCI paths and formats observed on a real router
-../fixtures/               # shared test fixtures (see Tests above)
+../fixtures/              # shared test fixtures
 ```
 
 Favorites here are local to the device (`UserDefaults`) rather than shared, since this
