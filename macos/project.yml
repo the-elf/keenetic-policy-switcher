@@ -29,6 +29,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.keeneticpolicyswitcher.macos
         INFOPLIST_FILE: KeeneticPolicySwitcherMac/Info.plist
         CODE_SIGN_ENTITLEMENTS: KeeneticPolicySwitcherMac/KeeneticPolicySwitcherMac.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         # Pinned so a local build is Development-signed rather than ad-hoc:
         # an ad-hoc-signed sandboxed app has no stable Keychain identity, which
