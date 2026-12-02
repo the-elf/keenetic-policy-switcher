@@ -14,9 +14,14 @@ protocol, in its own top-level directory with its own build root.
 |---|---|---|
 | Web (Go, self-contained binary) | [`web/`](web/README.md) | Available |
 | iOS (native SwiftUI) | [`ios/`](ios/README.md) | Available |
-| macOS (menu bar utility) | [`macos/`](macos/README.md) | Available |
+| macOS (menu bar utility) | [`macos/`](macos/README.md) | Available, with a shareable installer |
 | Shared Swift core (iOS + macOS) | [`shared/KeeneticKit`](shared/KeeneticKit/README.md) | Available |
 | Android | `android/` | Planned |
+
+The macOS client is the only one that ships as a package: `macos/build-installer.sh`
+produces a universal `.pkg` that installs the app and starts it at login, so it can be
+handed to someone without Xcode. See [`macos/README.md`](macos/README.md) for signing and
+notarization. The other clients are built from source.
 
 ## Shared protocol source of truth
 

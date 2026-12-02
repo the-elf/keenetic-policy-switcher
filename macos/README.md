@@ -28,9 +28,73 @@ the checked-in `.xcodeproj`; after editing it run `xcodegen generate`.
 
 Core tests run from the package (`cd ../shared/KeeneticKit && swift test`). The macOS tests
 (`xcodebuild ... -scheme KeeneticPolicySwitcherMac -destination 'platform=macOS' test`)
-cover `MenuModelBuilder`. The test bundle is deliberately not hosted by the app: it compiles
-the two AppKit-free files `MenuModel.swift` and `MenuModelBuilder.swift` directly, so no
+cover `MenuModelBuilder`, the menu's device ordering, and the installer's constants. The
+test bundle is deliberately not hosted by the app: it compiles the AppKit-free files
+`MenuModel.swift`, `MenuModelBuilder.swift` and `DeviceOrdering.swift` directly, so no
 `NSApplication` or status item is ever started.
+
+`PackagingConsistencyTests` reads `project.yml`, `build-installer.sh`, `packaging/` and this
+README, and fails if they disagree about the target name, bundle identifier, installed
+paths, minimum macOS, architectures or package version. Installing cannot catch that kind of
+drift — the package installs fine and the login agent just points at a path that no longer
+exists — so it is checked here instead. Keep the two paths under "Sharing a macOS installer"
+accurate: the tests assert they are present, and they double as the uninstall instructions.
+
+## Installing on this Mac
+
+For your own machine, skip the package:
+
+```sh
+./install.sh
+```
+
+It builds Release, quits a running copy, replaces `/Applications/KeeneticPolicySwitcherMac.app`
+and launches the result, so the menu bar icon reflects the current checkout. Nothing is set
+up to start at login — that is what the installer below adds. Use `install.sh` while
+developing, `build-installer.sh` when handing the app to someone else.
+
+## Sharing a macOS installer
+
+Run `./build-installer.sh` on the development Mac. The result is
+`build/installer/PolicySwitcher-1.0.pkg`, a universal (Apple Silicon + Intel)
+installer for macOS 14+. The recipient does not need Xcode or other dependencies.
+The package includes only the built app and a login agent, never router settings,
+passwords, or favorites. Building does not install or enable anything on this Mac.
+
+Installation requires an administrator password and installs:
+
+- `/Applications/KeeneticPolicySwitcherMac.app`
+- `/Library/LaunchAgents/com.keeneticpolicyswitcher.macos.login.plist`
+
+The agent opens the app once at each graphical login for **all users** of the Mac,
+starting with the next login. It does not restart the app after Quit. Each user has
+separate router settings and credentials. To use it immediately, open the installed
+app from Applications, find the shield in the menu bar, and open Settings. Allow
+local-network access when prompted. macOS background-item controls may require the
+user to allow the login agent. Quit the app before installing an update.
+
+By default the script keeps the project's development signing. This is **not a
+notarized distribution**: downloaded packages/apps may be blocked by Gatekeeper.
+For a trusted private copy, the recipient may need to approve the package and app
+in System Settings → Privacy & Security after attempting to open them. See
+[Apple's instructions](https://support.apple.com/102445).
+
+For Developer ID distribution, provide installed signing identities and an existing
+`notarytool` keychain profile (requires an Apple Developer account):
+
+```sh
+APP_SIGN_IDENTITY='Developer ID Application: Your Name (TEAMID)' \
+INSTALLER_SIGN_IDENTITY='Developer ID Installer: Your Name (TEAMID)' \
+NOTARY_PROFILE='your-notarytool-profile' ./build-installer.sh
+```
+
+The script submits the installer to Apple, staples the ticket, and assesses it.
+The identities must belong to the project's configured development team.
+
+To uninstall, quit the app and remove the two installed paths above with
+administrator privileges, then log out and in. Router preferences and the Keychain
+password are retained; use Reset in the app's Router settings first if you want to
+erase them as well.
 
 ## Menu bar lifecycle
 
